@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Теніс: ATP і WTA</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23c5dc3a'/><path d='M6 6q10 10 0 20M26 6q-10 10 0 20' fill='none' stroke='white' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="demo" hidden>Тестові дані: гравці, турніри й результати вигадані</div>
+<header>
+  <div class="bar">
+    <a class="brand" href="#/day">Теніс <span>ATP · WTA</span></a>
+    <nav aria-label="Розділи"><a href="#/day" data-nav="day">Матчі</a><a href="#/tournaments" data-nav="tournaments">Турніри</a></nav>
+    <div class="seg" role="group" aria-label="Тур">
+      <button data-tour="">Усі</button><button data-tour="ATP">ATP</button><button data-tour="WTA">WTA</button>
+    </div>
+  </div>
+</header>
+<main id="main"></main>
+<footer id="footer"></footer>
+<div id="rotate"><p>Поверніть телефон вертикально</p></div>
+<script src="app.js"></script>
+</body>
+</html>
