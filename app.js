@@ -161,9 +161,11 @@ function tournamentsView() {
 async function tournamentView(id) {
   const t = index.tournaments.find(x => x.id === id);
   if (!t) return '<p class="empty">Турнір не знайдено</p>';
-  const { matches, bracket } = await load(id);
+  const { matches, bracket, rounds = [] } = await load(id);
   const byId = new Map(matches.map(m => [m.id, m]));
-  const group = (title, list) => `<section class="group"><div class="head"><h2>${title}</h2></div>${COLS}${list.map(m => match(m, true)).join('')}</section>`;
+  const group = (r, list) => { const c = rounds.find(x => x.round === r); return `<section class="group"><div class="head"><h2>${ROUND[r]}</h2>${c ? `<span class="sub">${c.count} з ${c.of}</span>` : ''}</div>${COLS}${list.map(m => match(m, true)).join('')}</section>`; };
+  const gaps = rounds.filter(r => r.missing).map(r => `<li>${ROUND[r.round]}: ${r.count} з ${r.of} матчів${r.players.length ? `. Немає матчу, де грає: ${r.players.map(p => `${esc(p.l)} ${esc(p.f)}`).join(', ')}` : ''}</li>`).join('');
+  const warning = gaps && `<div class="gaps" role="status"><b>Бракує матчів</b><ul>${gaps}</ul></div>`;
   let champ = '', body = '';
   if (bracket) {
     const f = matches.find(m => m.round === 'F'), w = f.p[f.winner - 1];
@@ -174,11 +176,11 @@ async function tournamentView(id) {
     body = `<div class="chips" role="group" aria-label="Раунд">${bracket.map((c, i) => `<button data-round="${i}" class="${i === last ? 'on' : ''}">${ROUND[c.round]}</button>`).join('')}</div>
       <div class="wide"><div class="bracket">${bracket.map((c, i) => `<section class="round ${i === last ? 'on' : ''}"><h2>${ROUND[c.round]}</h2><div class="slots">${c.slots.map(slot).join('')}</div></section>`).join('')}</div></div>`;
     const rr = matches.filter(m => m.round === 'RR');
-    if (rr.length) body += group(ROUND.RR, rr);
+    if (rr.length) body += group('RR', rr);
   } else {
-    for (const r of Object.keys(ROUND).toReversed()) { const l = matches.filter(m => m.round === r); if (l.length) body += group(ROUND[r], l); }
+    for (const r of Object.keys(ROUND).toReversed()) { const l = matches.filter(m => m.round === r); if (l.length) body += group(r, l); }
   }
-  return `<div class="title">${tag(t)}<h1>${esc(t.name)}</h1><span class="sub">${info(t)}</span>${champ}</div>${body}`;
+  return `<div class="title">${tag(t)}<h1>${esc(t.name)}</h1><span class="sub">${info(t)}</span>${champ}</div>${warning}${body}`;
 }
 
 async function render() {
