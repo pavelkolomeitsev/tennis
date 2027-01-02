@@ -49,6 +49,15 @@ h1 { font-size:24px; margin:0; line-height:1.25 } h2 { font-size:16px; margin:0 
 .win .odds:not(.none) { background:var(--odds); color:var(--odds-text); font-weight:700 }
 .cols { display:grid; grid-template-columns:112px 1fr; gap:16px; padding:7px 18px; font-size:12px; color:var(--muted); border-bottom:1px solid var(--line) }
 .cols .row { min-height:0 } .cols .row span { text-align:center } .cols .row span:first-child { text-align:left }
+button.odds { border:1px dashed var(--line); background:none; padding:0; font-size:inherit } button.odds:hover { border-color:var(--accent); color:var(--accent) }
+.odds.own { font-style:italic }
+.link { border:0; background:none; padding:0; color:var(--muted); text-decoration:underline } .link:hover { color:var(--accent) }
+dialog { width:min(400px,calc(100vw - 24px)); padding:20px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:var(--text) } dialog::backdrop { background:#0008 }
+dialog a { color:var(--accent); text-decoration:underline } dialog ol { padding-left:20px } dialog .error { margin:10px 0 0; color:var(--live) } dialog .error:empty { display:none }
+dialog label { display:flex; align-items:center; gap:12px; margin-top:12px } dialog label span { flex:1 }
+dialog input { width:120px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:inherit; font:inherit; font-size:16px } dialog input[type=password] { width:220px }
+.actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px } .actions button { border:1px solid var(--line); background:none; border-radius:8px; padding:9px 16px }
+.actions .main { background:var(--accent); border-color:var(--accent); color:var(--on-accent); font-weight:600 } .actions .main:disabled { opacity:.6 }
 
 .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px; margin:12px 0 28px }
 .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px } .card:hover { border-color:var(--accent) }

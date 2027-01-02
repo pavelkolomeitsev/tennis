@@ -36,15 +36,102 @@ const dates = t => !t.start ? '' : !t.end ? `з ${shortDay.format(D(t.start))}` 
 const info = t => [t.city, SURFACE[t.surface] ?? t.surface, dates(t)].filter(Boolean).map(esc).join(' · ');
 const tag = t => `<span class="tag">${t.tour} ${esc(t.category)}</span>`;
 
+// Коефіцієнти, введені вручну: odds.json у публічному репозиторії. Вони важливіші за коефіцієнти від API.
+const API = 'https://api.github.com/repos/pavelkolomeitsev/tennis/contents/odds.json';
+const DEMO = DIR !== 'data';
+let token = '', manual = {}, sha = null;
+try { token = localStorage.getItem('token') || ''; } catch {}
+class HttpError extends Error { constructor(status) { super(`HTTP ${status}`); this.status = status; } }
+const headers = t => ({ Accept: 'application/vnd.github+json', ...(t && { Authorization: `Bearer ${t}` }) });
+
+async function readManual(t = token) {
+  if (DEMO) return;
+  // Без токена вистачає копії на сайті; API завжди свіже й доступне навіть із локального файлу.
+  const viaApi = t || location.protocol === 'file:';
+  const r = await fetch(viaApi ? API : `odds.json?v=${Math.floor(Date.now() / 6e4)}`, viaApi ? { headers: headers(t), cache: 'no-store' } : {});
+  if (r.status === 404) { manual = {}; sha = null; return; }
+  if (!r.ok) throw new HttpError(r.status);
+  const d = await r.json();
+  [manual, sha] = viaApi ? [JSON.parse(atob(d.content)), d.sha] : [d, null];
+}
+async function saveManual(m, pair) {
+  for (let attempt = 0; ; attempt++) {
+    const next = { ...manual };
+    if (pair) next[m.id] = { [m.p[0].id]: pair[0], [m.p[1].id]: pair[1] }; else delete next[m.id];
+    const r = await fetch(API, { method: 'PUT', headers: headers(token),
+      body: JSON.stringify({ message: 'Коефіцієнти вручну', content: btoa(JSON.stringify(next, null, 1)), ...(sha && { sha }) }) });
+    if (r.ok) { manual = next; sha = (await r.json()).content.sha; return; }
+    // Файл змінили з іншого пристрою: беремо свіжий і додаємо своє до нього.
+    if (![409, 422].includes(r.status) || attempt === 3) throw new HttpError(r.status);
+    await new Promise(ok => setTimeout(ok, attempt * 1000));
+    await readManual();
+  }
+}
+const manualOdds = m => { const o = m.p.map(p => manual[m.id]?.[p.id]); return o.every(x => x > 1) ? o : null; };
+function oddsCell(m, i) {
+  const own = manualOdds(m), o = own ? own[i] : m.odds[i];
+  const edit = token && !DEMO, text = o ? o.toFixed(2) : edit ? '+' : '–';
+  const attrs = `class="odds ${o ? '' : 'none'} ${own ? 'own' : ''}" data-cell="${m.id}:${i}"${own ? ' title="Введено вручну"' : ''}`;
+  return edit ? `<button ${attrs} data-odds="${m.id}" aria-label="${o ? `Змінити коефіцієнт ${text}` : 'Ввести коефіцієнт'}">${text}</button>` : `<span ${attrs}>${text}</span>`;
+}
+const findMatch = id => [...cache.values()].flatMap(t => t.matches).find(m => m.id === id);
+// Оновлюємо лише клітинки, щоб не збити прокрутку й вибраний раунд.
+function refreshOdds() {
+  main.querySelectorAll('[data-cell]').forEach(el => { const [id, i] = el.dataset.cell.split(':').map(Number); el.outerHTML = oddsCell(findMatch(id), i); });
+  const b = document.getElementById('edit-mode');
+  b.hidden = DEMO; b.textContent = token ? 'Вимкнути введення коефіцієнтів' : 'Вводити коефіцієнти';
+}
+function setToken(t) { token = t; try { t ? localStorage.setItem('token', t) : localStorage.removeItem('token'); } catch {} }
+const problem = e => e.status === 401 ? 'Токен недійсний або прострочений. Вимкніть введення внизу сторінки й додайте новий.'
+  : e.status === 403 || e.status === 404 ? 'Токен не має права запису: потрібен репозиторій tennis і дозвіл Contents: Read and write.'
+  : e.status ? `GitHub відповів помилкою ${e.status}. Спробуйте ще раз.` : 'Немає зв\'язку з GitHub. Спробуйте ще раз.';
+
+const dialog = document.getElementById('dialog'), form = dialog.querySelector('form');
+// submit повертає текст помилки або нічого, якщо все вийшло.
+function openDialog(html, submit) {
+  form.innerHTML = `${html}<p class="error" role="alert"></p><div class="actions"><button type="button" data-close>Скасувати</button><button class="main">Зберегти</button></div>`;
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const save = form.querySelector('.main'), error = form.querySelector('.error');
+    if (save.disabled) return;
+    save.disabled = true; save.textContent = 'Збереження…'; error.textContent = '';
+    let text;
+    try { text = await submit([...form.querySelectorAll('input')].map(x => x.value.trim())); } catch (err) { console.error(err); text = problem(err); }
+    if (!save.isConnected) return refreshOdds(); // вікно вже закрили
+    if (text) { error.textContent = text; save.disabled = false; save.textContent = 'Зберегти'; } else { dialog.close(); refreshOdds(); }
+  };
+  dialog.showModal();
+}
+function editOdds(m) {
+  const now = manualOdds(m) ?? ['', ''];
+  openDialog(`<h2>Коефіцієнти</h2>${m.p.map((p, i) => `<label><span>${esc(p.l)} ${esc(p.f)}</span><input inputmode="decimal" autocomplete="off" value="${now[i]}" placeholder="${m.odds[i] ?? ''}"></label>`).join('')}
+    <p class="sub">${m.odds[0] ? 'Щоб повернути автоматичний коефіцієнт' : 'Щоб стерти'}, залиште обидва поля порожніми.</p>`, async values => {
+    if (values.every(v => !v)) { if (manual[m.id]) await saveManual(m, null); return; }
+    const pair = values.map(v => /^\d+([.,]\d+)?$/.test(v) ? +(+v.replace(',', '.')).toFixed(3) : NaN);
+    if (!pair.every(o => o > 1 && o <= 1000)) return 'Введіть обидва коефіцієнти, кожен більший за 1. Наприклад, 1,85.';
+    await saveManual(m, pair);
+  });
+}
+function askToken() {
+  openDialog(`<h2>Введення коефіцієнтів</h2><p>Потрібен токен GitHub, один раз на цьому пристрої.</p>
+    <ol><li><a href="https://github.com/settings/personal-access-tokens/new?name=tennis-odds&contents=write&expires_in=365" target="_blank" rel="noopener">Відкрийте створення токена</a></li>
+    <li>Repository access: Only select repositories, виберіть <b>tennis</b></li><li>Permissions: Contents, Read and write</li><li>Створіть токен і вставте його сюди</li></ol>
+    <label><span>Токен</span><input type="password" autocomplete="off"></label><p class="sub">Зберігається лише в цьому браузері.</p>`, async ([t]) => {
+    if (!/^[\w-]+$/.test(t)) return 'Вставте токен.';
+    try { await readManual(t); } catch (e) { if (e.status === 401) return 'GitHub не прийняв токен. Перевірте, чи скопійовано його повністю.'; throw e; }
+    setToken(t);
+  });
+}
+
 function row(m, i, short) {
-  const p = m.p[i], o = m.odds[i];
+  const p = m.p[i];
   const name = short && p.f ? `${p.l} ${p.f[0]}.` : `${p.l} ${p.f}`;
   const sets = m.sets.map(s => {
     const tb = s[i] < s[1 - i] && s[2 + i] != null ? `<sup>${s[2 + i]}</sup>` : '';
     return `<i class="${s[i] > s[1 - i] ? 'w' : ''}">${s[i]}${tb}</i>`;
   }).join('');
   return `<div class="row ${m.winner === i + 1 ? 'win' : ''}"><span class="name" title="${esc(p.l)} ${esc(p.f)}">${esc(name)}<span class="rank" title="Рейтинг">(${p.r ?? '–'})</span><span class="cc">${esc(p.c)}</span></span>
-    <span class="sets">${sets}</span><span class="total">${m.score ? m.score[i] : ''}</span><span class="odds ${o ? '' : 'none'}">${o ? o.toFixed(2) : '–'}</span></div>`;
+    <span class="sets">${sets}</span><span class="total">${m.score ? m.score[i] : ''}</span>${oddsCell(m, i)}</div>`;
 }
 const note = m => m.status === 'live' ? '<span class="live">наживо</span>' : esc(OUTCOME[m.outcome] ?? '');
 const match = (m, withDate) => `<article class="match"><div class="when"><b>${withDate ? shortDay.format(D(m.day)) + ', ' : ''}${time.format(new Date(m.start))}</b>
@@ -111,6 +198,9 @@ async function render() {
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.odds) editOdds(findMatch(+b.dataset.odds));
+  if (b.dataset.close != null) dialog.close();
+  if (b.id === 'edit-mode') { if (token) { setToken(''); refreshOdds(); } else askToken(); }
   if (b.dataset.tour != null) { tour = b.dataset.tour; try { localStorage.setItem('tour', tour); } catch {} render(); }
   if (b.dataset.round != null) {
     main.querySelectorAll('.chips button').forEach(x => x.classList.toggle('on', x === b));
@@ -121,4 +211,6 @@ addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 const first = document.createElement('script');
 first.src = `${DIR}/index.js?v=${Math.floor(Date.now() / 3e5)}`; // не показувати стару копію з кешу довше 5 хвилин
 first.onload = first.onerror = render;
+refreshOdds();
+readManual().catch(e => console.error('Введені вручну коефіцієнти не завантажено:', e)).then(refreshOdds);
 document.head.append(first);
